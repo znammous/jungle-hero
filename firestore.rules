@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد مشروع Firebase المشترك (tablehero-d582b) بين جدول الأبطال وأبطال الغابة وأبطال الإملاء وشات العائلة وضيفنا الجديد.
+// قواعد مشروع Firebase المشترك (tablehero-d582b) بين جدول الأبطال وأبطال الغابة وأبطال الإملاء وشات العائلة وضيفنا الجديد وبيتنا.
 // تُنشر بـ: firebase deploy --only firestore:rules --project tablehero-d582b
 // هذا الملف متطابق في المشاريع الأربعة: أي تعديل فيه يُنسخ إليها كلها قبل النشر.
 service cloud.firestore {
@@ -113,7 +113,9 @@ service cloud.firestore {
           && d.code is string && d.code.size() == 8
           && exists(/databases/$(database)/documents/pairCodes/$(d.code))
           && pairCode(d.code).fid == fid
-          && pairCode(d.code).exp > request.time;
+          && pairCode(d.code).exp > request.time
+          // رمز أنشأه جهاز فرد لنفسه (S|) لا يمنح الجهاز الجديد صلاحيات جدول الأبطال
+          && (!pairCode(d.code).kid.matches('S[|].*') || !('apps' in d) || !d.apps.keys().hasAny(['tableHero']));
       }
       // ───── شات العائلة ─────
       // ملف كل فرد في الشات: يكتبه صاحبه فقط، ويقرؤه كل أفراد العائلة
@@ -276,6 +278,14 @@ service cloud.firestore {
         && request.resource.data.exp is timestamp
         && request.resource.data.exp < request.time + duration.value(15, 'm');
       allow delete: if isParent(resource.data.fid);
+      // زر «🏠 بيتنا» في المجلس: جهاز من العائلة ينشئ رمزًا يربط جهازًا آخر به هو فقط (S|معرّفه)،
+      // فيدخل بيتنا بنفس هويته دون أن يطلب رمزًا من ولي الأمر
+      allow create: if code.size() == 8
+        && request.resource.data.keys().hasOnly(['fid', 'kid', 'exp'])
+        && isMember(request.resource.data.fid)
+        && request.resource.data.kid == 'S|' + request.auth.uid
+        && request.resource.data.exp is timestamp
+        && request.resource.data.exp < request.time + duration.value(15, 'm');
     }
   }
 }
